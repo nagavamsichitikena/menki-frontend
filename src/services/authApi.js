@@ -63,9 +63,7 @@ function assertAuthResponse(response) {
 }
 
 export async function registerPlayer(player) {
-  return assertAuthResponse(
-    await request('/api/auth/register', { body: player }),
-  )
+  return request('/api/auth/register', { body: player })
 }
 
 export async function loginPlayer(credentials) {
@@ -81,6 +79,24 @@ export async function getCurrentPlayer() {
   }
 
   return response.user
+}
+
+export async function createTeam(teamName) {
+  return request('/api/teams', {
+    body: { team_name: teamName },
+    authenticated: true,
+  })
+}
+
+export async function joinTeam(teamCode) {
+  return request('/api/teams/join', {
+    body: { team_code: teamCode },
+    authenticated: true,
+  })
+}
+
+export async function getMyTeam() {
+  return request('/api/teams/my-team', { authenticated: true })
 }
 
 export function handleExpiredSession(error) {
