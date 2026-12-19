@@ -10,7 +10,7 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
     setError('')
   }
 
-  async function handleSubmit(event, submit) {
+  async function handleSubmit(event, submit, switchToLogin = false) {
     event.preventDefault()
     setError('')
     setIsSubmitting(true)
@@ -18,6 +18,9 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
     try {
       const message = await submit(Object.fromEntries(new FormData(event.currentTarget)))
       setError(message)
+      if (switchToLogin) {
+        switchTab('login')
+      }
     } catch (submitError) {
       setError(
         submitError instanceof Error
@@ -83,7 +86,7 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
             </button>
           </form>
         ) : (
-          <form className="portal-form" onSubmit={(event) => handleSubmit(event, onRegister)}>
+          <form className="portal-form" onSubmit={(event) => handleSubmit(event, onRegister, true)}>
             <div className="form-row">
               <label>
                 Full Name

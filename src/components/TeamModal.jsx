@@ -3,30 +3,41 @@ import { useState } from 'react'
 function TeamModal({
   user,
   team,
+  teamLoading,
   initialTab,
   inviteId,
   onClose,
   onLogout,
   onCreate,
   onJoin,
-  onLeave,
   onShare,
   onCopy,
 }) {
   const [activeTab, setActiveTab] = useState(initialTab)
   const [joinTeamId, setJoinTeamId] = useState(inviteId || '')
   const [joinError, setJoinError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const initials = (user.ign || user.name || 'P').charAt(0).toUpperCase()
 
-  function handleCreate(event) {
+  async function handleCreate(event) {
     event.preventDefault()
-    onCreate(new FormData(event.currentTarget).get('teamName').toString().trim())
+    setIsSubmitting(true)
+    try {
+      await onCreate(new FormData(event.currentTarget).get('teamName').toString().trim())
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  function handleJoin(event) {
+  async function handleJoin(event) {
     event.preventDefault()
-    const error = onJoin(joinTeamId.trim().toUpperCase())
-    setJoinError(error || '')
+    setIsSubmitting(true)
+    try {
+      const error = await onJoin(joinTeamId.trim().toUpperCase())
+      setJoinError(error || '')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -55,16 +66,18 @@ function TeamModal({
           </div>
         </header>
 
-        {team ? (
+        {teamLoading ? (
+          <p role="status">Loading your team…</p>
+        ) : team ? (
           <div className="team-view">
             <div className="team-summary">
               <div>
                 <p className="eyebrow hud-font">TEAM NAME</p>
-                <h3 className="gaming-font">{team.name}</h3>
+                <h3 className="gaming-font">{team.team_name}</h3>
               </div>
               <div className="team-id">
                 <span className="hud-font">UNIQUE TEAM ID</span>
-                <strong className="gaming-font">{team.id}</strong>
+                <strong className="gaming-font">{team.team_code}</strong>
               </div>
             </div>
             <div className="team-actions">
@@ -77,26 +90,21 @@ function TeamModal({
             </div>
             <div className="roster-heading hud-font">
               <strong>// SQUAD ROSTER</strong>
-              <span>{team.members.length} {team.members.length === 1 ? 'Player' : 'Players'}</span>
+              <span>{team.member_count} {team.member_count === 1 ? 'Player' : 'Players'}</span>
             </div>
             <ol className="team-roster">
               {team.members.map((member, index) => (
-                <li key={member.userId || `${member.name}-${index}`}>
+                <li key={member.user_id}>
                   <span className="roster-player">
                     <span className="roster-number">{index + 1}</span>
-                    <strong className="gaming-font">{member.name}</strong>
+                    <strong className="gaming-font">{member.bgmi_ign || member.full_name}</strong>
                   </span>
-                  <span className={member.isOwner ? 'owner-badge' : 'member-badge'}>
-                    {member.isOwner ? 'Owner' : 'Member'}
+                  <span className={member.member_role === 'captain' ? 'owner-badge' : 'member-badge'}>
+                    {member.member_role === 'captain' ? 'Owner' : 'Member'}
                   </span>
                 </li>
               ))}
             </ol>
-            <div className="leave-team">
-              <button className="close-button secondary" onClick={onLeave} type="button">
-                Leave Team
-              </button>
-            </div>
           </div>
         ) : (
           <div className="team-setup">
@@ -137,8 +145,8 @@ function TeamModal({
                   Team Name
                   <input maxLength="30" minLength="2" name="teamName" placeholder="e.g. Menki Dominators" required />
                 </label>
-                <button className="button button-primary gaming-font" type="submit">
-                  Create Team &amp; Generate ID »
+                <button className="button button-primary gaming-font" disabled={isSubmitting} type="submit">
+                  {isSubmitting ? 'Creating Team…' : 'Create Team & Generate ID »'}
                 </button>
               </form>
             ) : (
@@ -153,8 +161,8 @@ function TeamModal({
                   />
                 </label>
                 {joinError && <p className="form-error" role="alert">{joinError}</p>}
-                <button className="button button-outline gaming-font" type="submit">
-                  Join Squad »
+                <button className="button button-outline gaming-font" disabled={isSubmitting} type="submit">
+                  {isSubmitting ? 'Joining Team…' : 'Join Squad »'}
                 </button>
               </form>
             )}

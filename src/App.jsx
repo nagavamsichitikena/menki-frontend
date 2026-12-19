@@ -11,9 +11,17 @@ import SocialSection from './components/SocialSection'
 import TeamModal from './components/TeamModal'
 import ToastNotification from './components/ToastNotification'
 import TournamentSection from './components/TournamentSection'
-import { getCurrentPlayer, handleExpiredSession, loginPlayer, registerPlayer } from './services/authApi'
+import {
+  ApiError,
+  createTeam,
+  getCurrentPlayer,
+  getMyTeam,
+  handleExpiredSession,
+  joinTeam,
+  loginPlayer,
+  registerPlayer,
+} from './services/authApi'
 import { clearAuthToken, readAuthToken, saveAuthToken } from './services/authStorage'
-import { readTeams, saveTeams } from './services/academyStorage'
 
 function getErrorMessage(error) {
   return error instanceof Error ? error.message : 'An unexpected error occurred.'
@@ -36,7 +44,6 @@ function App() {
     const token = readAuthToken()
 
     return {
-      teams: readTeams(),
       token,
       inviteTeamId,
       portal: inviteTeamId && !token ? 'auth' : null,
@@ -44,8 +51,9 @@ function App() {
       teamTab: inviteTeamId ? 'join' : 'create',
     }
   })
-  const [teams, setTeams] = useState(initialData.teams)
   const [currentUser, setCurrentUser] = useState(null)
+  const [currentTeam, setCurrentTeam] = useState(null)
+  const [teamLoading, setTeamLoading] = useState(false)
   const [authLoading, setAuthLoading] = useState(Boolean(initialData.token))
   const [booting, setBooting] = useState(true)
   const [portal, setPortal] = useState(initialData.portal)
@@ -54,12 +62,6 @@ function App() {
   const [toast, setToast] = useState(null)
   const toastTimer = useRef(null)
   const inviteTeamId = initialData.inviteTeamId
-
-  const currentTeam = currentUser
-    ? teams.find((team) =>
-        team.members.some((member) => member.userId === String(currentUser.id)),
-      )
-    : null
 
   const notify = useCallback((title, message) => {
     window.clearTimeout(toastTimer.current)
@@ -71,6 +73,32 @@ function App() {
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
+  const loadMyTeam = useCallback(async () => {
+    setTeamLoading(true)
+    try {
+      const response = await getMyTeam()
+      setCurrentTeam(response.team)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setCurrentTeam(null)
+        return
+      }
+
+      if (handleExpiredSession(error)) {
+        setCurrentUser(null)
+        setCurrentTeam(null)
+        setAuthTab('login')
+        setPortal('auth')
+        notify('Session Expired', 'Please log in again to continue.')
+        return
+      }
+
+      notify('Team Could Not Load', getErrorMessage(error))
+    } finally {
+      setTeamLoading(false)
+    }
+  }, [notify])
+
   useEffect(() => {
     if (!initialData.token) {
       return undefined
@@ -78,7 +106,7 @@ function App() {
 
     let active = true
     getCurrentPlayer()
-      .then((user) => {
+      .then(async (user) => {
         if (!active) {
           return
         }
@@ -87,6 +115,7 @@ function App() {
         if (inviteTeamId) {
           setPortal('team')
         }
+        await loadMyTeam()
       })
       .catch((error) => {
         if (!active) {
@@ -111,7 +140,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [initialData.token, inviteTeamId, notify])
+  }, [initialData.token, inviteTeamId, loadMyTeam, notify])
 
   function openLogin() {
     setAuthTab('login')
@@ -150,19 +179,16 @@ function App() {
       password: String(formData.password),
     }
 
-    let response
     try {
-      response = await registerPlayer(payload)
-      saveAuthToken(response.token)
+      await registerPlayer(payload)
     } catch (error) {
-      return getErrorMessage(error)
+      notify('Registration Failed', getErrorMessage(error))
+      setAuthTab('login')
+      return ''
     }
 
-    const user = mapPlayerProfile(response.user)
-    setCurrentUser(user)
-    setTeamTab(inviteTeamId ? 'join' : 'create')
-    setPortal('team')
-    notify('Welcome to Menki Academy', `Registered as ${user.ign}.`)
+    notify('Registration Successful', 'Registered successfully.')
+    setAuthTab('login')
     return ''
   }
 
@@ -185,6 +211,7 @@ function App() {
       setTeamTab('join')
     }
     notify('Login Successful', `Welcome back, ${user.ign}.`)
+    await loadMyTeam()
     return ''
   }
 
@@ -197,124 +224,41 @@ function App() {
     }
 
     setCurrentUser(null)
+    setCurrentTeam(null)
     setPortal(null)
     notify('Logged Out', 'You have signed out of your profile.')
   }
 
-  function handleCreateTeam(teamName) {
+  async function handleCreateTeam(teamName) {
     if (!currentUser) {
       return
     }
 
-    let teamId
-    do {
-      teamId = `MNK-${Math.floor(1000 + Math.random() * 9000)}`
-    } while (teams.some((team) => team.id === teamId))
-
-    const newTeam = {
-      id: teamId,
-      name: teamName,
-      ownerUserId: String(currentUser.id),
-      members: [
-        {
-          userId: String(currentUser.id),
-          name: currentUser.ign || currentUser.name,
-          isOwner: true,
-        },
-      ],
-    }
-    const nextTeams = [...teams, newTeam]
-
     try {
-      saveTeams(nextTeams)
+      await createTeam(teamName)
     } catch (error) {
       notify('Team Creation Failed', getErrorMessage(error))
       return
     }
 
-    setTeams(nextTeams)
-    notify('Team Created', `Share ID ${teamId} with your squad!`)
+    notify('Team Created', 'Your team was created successfully.')
+    await loadMyTeam()
   }
 
-  function handleJoinTeam(teamId) {
+  async function handleJoinTeam(teamCode) {
     if (!currentUser) {
       return 'Please log in before joining a team.'
     }
 
-    const teamIndex = teams.findIndex((savedTeam) => savedTeam.id.toUpperCase() === teamId)
-    if (teamIndex === -1) {
-      return 'Team ID not found. Check with your team owner and try again.'
-    }
-
-    const targetTeam = teams[teamIndex]
-    const isMember = targetTeam.members.some(
-      (member) => member.userId === String(currentUser.id),
-    )
-    if (isMember) {
-      return 'You are already a member of this team.'
-    }
-
-    const nextTeams = teams.map((savedTeam, index) =>
-      index === teamIndex
-        ? {
-            ...savedTeam,
-            members: [
-              ...savedTeam.members,
-              {
-                userId: String(currentUser.id),
-                name: currentUser.ign || currentUser.name,
-                isOwner: false,
-              },
-            ],
-          }
-        : savedTeam,
-    )
-
     try {
-      saveTeams(nextTeams)
+      await joinTeam(teamCode)
     } catch (error) {
-      return `Could not join the team: ${getErrorMessage(error)}`
+      return getErrorMessage(error)
     }
 
-    setTeams(nextTeams)
-    notify('Joined Squad', `You are now part of ${targetTeam.name}!`)
+    notify('Joined Squad', 'You joined the team successfully.')
+    await loadMyTeam()
     return ''
-  }
-
-  function handleLeaveTeam() {
-    if (!currentUser || !currentTeam) {
-      return
-    }
-
-    const nextTeams = teams.flatMap((team) => {
-      if (team.id !== currentTeam.id) {
-        return [team]
-      }
-
-      const members = team.members.filter(
-        (member) => member.userId !== String(currentUser.id),
-      )
-      if (members.length === 0) {
-        return []
-      }
-
-      if (team.ownerUserId === String(currentUser.id)) {
-        members[0] = { ...members[0], isOwner: true }
-        return [{ ...team, ownerUserId: members[0].userId, members }]
-      }
-
-      return [{ ...team, members }]
-    })
-
-    try {
-      saveTeams(nextTeams)
-    } catch (error) {
-      notify('Could Not Leave Team', getErrorMessage(error))
-      return
-    }
-
-    setTeams(nextTeams)
-    notify('Left Team', 'You can now create or join another squad.')
   }
 
   async function handleShareTeam() {
@@ -323,15 +267,15 @@ function App() {
     }
 
     const shareUrl = new URL(window.location.href)
-    shareUrl.searchParams.set('joinTeam', currentTeam.id)
+    shareUrl.searchParams.set('joinTeam', currentTeam.team_code)
     const shareText =
-      `Join my BGMI squad "${currentTeam.name}" on Menki Gaming Academy!\n` +
-      `Team ID: ${currentTeam.id}`
+      `Join my BGMI squad "${currentTeam.team_name}" on Menki Gaming Academy!\n` +
+      `Team ID: ${currentTeam.team_code}`
 
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Join ${currentTeam.name} | Menki Academy`,
+          title: `Join ${currentTeam.team_name} | Menki Academy`,
           text: shareText,
           url: shareUrl.toString(),
         })
@@ -347,7 +291,7 @@ function App() {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`)
       notify('Invite Copied', 'Link and Team ID copied. Paste it in your chat.')
     } catch {
-      notify('Team ID Ready', `Share this ID manually: ${currentTeam.id}`)
+      notify('Team ID Ready', `Share this ID manually: ${currentTeam.team_code}`)
     }
   }
 
@@ -357,10 +301,10 @@ function App() {
     }
 
     try {
-      await navigator.clipboard.writeText(currentTeam.id)
-      notify('ID Copied', `${currentTeam.id} copied to clipboard.`)
+      await navigator.clipboard.writeText(currentTeam.team_code)
+      notify('ID Copied', `${currentTeam.team_code} copied to clipboard.`)
     } catch {
-      notify('Team ID', currentTeam.id)
+      notify('Team ID', currentTeam.team_code)
     }
   }
 
@@ -389,13 +333,13 @@ function App() {
         <TeamModal
           user={currentUser}
           team={currentTeam}
+          teamLoading={teamLoading}
           initialTab={teamTab}
           inviteId={inviteTeamId}
           onClose={() => setPortal(null)}
           onLogout={handleLogout}
           onCreate={handleCreateTeam}
           onJoin={handleJoinTeam}
-          onLeave={handleLeaveTeam}
           onShare={handleShareTeam}
           onCopy={handleCopyTeamId}
         />
