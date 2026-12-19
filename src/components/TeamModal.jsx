@@ -45,7 +45,7 @@ function TeamModal({
               <h2 className="gaming-font" id="team-modal-title">{user.ign || user.name}</h2>
               <p className="hud-font">
                 {user.role ? `${user.role} · ` : ''}
-                {user.email}
+                {user.phone_number}
               </p>
             </div>
           </div>
@@ -81,7 +81,7 @@ function TeamModal({
             </div>
             <ol className="team-roster">
               {team.members.map((member, index) => (
-                <li key={member.email}>
+                <li key={member.userId || `${member.name}-${index}`}>
                   <span className="roster-player">
                     <span className="roster-number">{index + 1}</span>
                     <strong className="gaming-font">{member.name}</strong>

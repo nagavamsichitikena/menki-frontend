@@ -3,15 +3,30 @@ import { useState } from 'react'
 function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
   const [activeTab, setActiveTab] = useState(initialTab)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   function switchTab(tab) {
     setActiveTab(tab)
     setError('')
   }
 
-  function handleSubmit(event, submit) {
+  async function handleSubmit(event, submit) {
     event.preventDefault()
-    setError(submit(Object.fromEntries(new FormData(event.currentTarget))))
+    setError('')
+    setIsSubmitting(true)
+
+    try {
+      const message = await submit(Object.fromEntries(new FormData(event.currentTarget)))
+      setError(message)
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : 'The request could not be completed.',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -55,16 +70,16 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
         {activeTab === 'login' ? (
           <form className="portal-form" onSubmit={(event) => handleSubmit(event, onLogin)}>
             <label>
-              Email Address
-              <input autoComplete="email" name="email" placeholder="player@example.com" required type="email" />
+              Phone Number
+              <input autoComplete="tel" name="phone_number" placeholder="9876543210" required type="tel" />
             </label>
             <label>
               Password
               <input autoComplete="current-password" name="password" placeholder="Your password" required type="password" />
             </label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary gaming-font" type="submit">
-              Login to Academy »
+            <button className="button button-primary gaming-font" disabled={isSubmitting} type="submit">
+              {isSubmitting ? 'Signing In…' : 'Login to Academy »'}
             </button>
           </form>
         ) : (
@@ -72,47 +87,40 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
             <div className="form-row">
               <label>
                 Full Name
-                <input autoComplete="name" name="name" placeholder="e.g. Rahul Verma" required />
+                <input autoComplete="name" name="full_name" placeholder="e.g. Rahul Verma" required />
               </label>
               <label>
                 Phone Number
-                <input autoComplete="tel" name="phone" placeholder="+91 9876543210" required type="tel" />
+                <input autoComplete="tel" name="phone_number" placeholder="9876543210" required type="tel" />
               </label>
             </div>
-            <div className="form-row">
-              <label>
-                Email Address
-                <input autoComplete="email" name="email" placeholder="player@example.com" required type="email" />
-              </label>
-              <label>
-                Password
-                <input autoComplete="new-password" minLength="4" name="password" placeholder="Create password" required type="password" />
-              </label>
-            </div>
+            <label>
+              Password
+              <input autoComplete="new-password" minLength="6" name="password" placeholder="Create password" required type="password" />
+            </label>
             <div className="form-row">
               <label>
                 BGMI In-Game Name (IGN)
-                <input name="ign" placeholder="e.g. MENKI Clutch" required />
+                <input name="bgmi_ign" placeholder="e.g. MENKI Clutch" required />
               </label>
               <label>
                 BGMI UID
                 <input
                   inputMode="numeric"
-                  name="uid"
-                  pattern="[0-9]{7,12}"
+                  name="bgmi_uid"
+                  pattern="[0-9]+"
                   placeholder="e.g. 5123456789"
                   required
-                  title="Enter a valid numeric BGMI UID"
+                  title="Enter a numeric BGMI UID"
                 />
               </label>
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary gaming-font" type="submit">
-              Create Player Profile »
+            <button className="button button-primary gaming-font" disabled={isSubmitting} type="submit">
+              {isSubmitting ? 'Creating Profile…' : 'Create Player Profile »'}
             </button>
             <p className="portal-note">
-              Demo portal: profile data is stored in this browser. Use server-side
-              authentication before collecting real credentials.
+              Your player profile is sent to the Menki Academy API.
             </p>
           </form>
         )}

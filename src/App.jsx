@@ -11,42 +11,42 @@ import SocialSection from './components/SocialSection'
 import TeamModal from './components/TeamModal'
 import ToastNotification from './components/ToastNotification'
 import TournamentSection from './components/TournamentSection'
-import {
-  readSessionEmail,
-  readTeams,
-  readUsers,
-  saveSessionEmail,
-  saveTeams,
-  saveUsers,
-} from './services/academyStorage'
+import { getCurrentPlayer, handleExpiredSession, loginPlayer, registerPlayer } from './services/authApi'
+import { clearAuthToken, readAuthToken, saveAuthToken } from './services/authStorage'
+import { readTeams, saveTeams } from './services/academyStorage'
 
 function getErrorMessage(error) {
   return error instanceof Error ? error.message : 'An unexpected error occurred.'
 }
 
+function mapPlayerProfile(user) {
+  return {
+    ...user,
+    name: user.full_name,
+    phone: user.phone_number,
+    ign: user.bgmi_ign,
+    uid: user.bgmi_uid,
+  }
+}
+
 function App() {
   const [initialData] = useState(() => {
-    const users = readUsers()
-    const sessionEmail = readSessionEmail()
     const inviteTeamId =
       new URLSearchParams(window.location.search).get('joinTeam')?.trim().toUpperCase() || ''
-    const hasSession = users.some(
-      (user) => user.email.toLowerCase() === sessionEmail?.toLowerCase(),
-    )
+    const token = readAuthToken()
 
     return {
-      users,
       teams: readTeams(),
-      sessionEmail,
+      token,
       inviteTeamId,
-      portal: inviteTeamId ? (hasSession ? 'team' : 'auth') : null,
-      authTab: inviteTeamId && !hasSession ? 'register' : 'login',
+      portal: inviteTeamId && !token ? 'auth' : null,
+      authTab: 'register',
       teamTab: inviteTeamId ? 'join' : 'create',
     }
   })
-  const [users, setUsers] = useState(initialData.users)
   const [teams, setTeams] = useState(initialData.teams)
-  const [sessionEmail, setSessionEmail] = useState(initialData.sessionEmail)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(Boolean(initialData.token))
   const [booting, setBooting] = useState(true)
   const [portal, setPortal] = useState(initialData.portal)
   const [authTab, setAuthTab] = useState(initialData.authTab)
@@ -55,14 +55,9 @@ function App() {
   const toastTimer = useRef(null)
   const inviteTeamId = initialData.inviteTeamId
 
-  const currentUser = users.find(
-    (user) => user.email.toLowerCase() === sessionEmail?.toLowerCase(),
-  )
   const currentTeam = currentUser
     ? teams.find((team) =>
-        team.members.some(
-          (member) => member.email.toLowerCase() === currentUser.email.toLowerCase(),
-        ),
+        team.members.some((member) => member.userId === String(currentUser.id)),
       )
     : null
 
@@ -75,6 +70,48 @@ function App() {
   const completeBoot = useCallback(() => setBooting(false), [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  useEffect(() => {
+    if (!initialData.token) {
+      return undefined
+    }
+
+    let active = true
+    getCurrentPlayer()
+      .then((user) => {
+        if (!active) {
+          return
+        }
+
+        setCurrentUser(mapPlayerProfile(user))
+        if (inviteTeamId) {
+          setPortal('team')
+        }
+      })
+      .catch((error) => {
+        if (!active) {
+          return
+        }
+
+        if (handleExpiredSession(error)) {
+          setAuthTab('login')
+          setPortal('auth')
+          notify('Session Expired', 'Please log in again to continue.')
+          return
+        }
+
+        notify('Profile Could Not Load', getErrorMessage(error))
+      })
+      .finally(() => {
+        if (active) {
+          setAuthLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [initialData.token, inviteTeamId, notify])
 
   function openLogin() {
     setAuthTab('login')
@@ -104,56 +141,45 @@ function App() {
     openRegistration()
   }
 
-  function handleRegister(formData) {
-    const email = String(formData.email).trim().toLowerCase()
-    if (users.some((user) => user.email.toLowerCase() === email)) {
-      return 'An account with this email already exists.'
-    }
-
-    const newUser = {
-      name: String(formData.name).trim(),
-      phone: String(formData.phone).trim(),
-      email,
+  async function handleRegister(formData) {
+    const payload = {
+      full_name: String(formData.full_name).trim(),
+      phone_number: String(formData.phone_number).trim(),
+      bgmi_ign: String(formData.bgmi_ign).trim(),
+      bgmi_uid: String(formData.bgmi_uid).trim(),
       password: String(formData.password),
-      ign: String(formData.ign).trim(),
-      uid: String(formData.uid).trim(),
     }
-    const nextUsers = [...users, newUser]
 
+    let response
     try {
-      saveUsers(nextUsers)
-      saveSessionEmail(email)
+      response = await registerPlayer(payload)
+      saveAuthToken(response.token)
     } catch (error) {
-      return `Could not save your profile: ${getErrorMessage(error)}`
+      return getErrorMessage(error)
     }
 
-    setUsers(nextUsers)
-    setSessionEmail(email)
+    const user = mapPlayerProfile(response.user)
+    setCurrentUser(user)
     setTeamTab(inviteTeamId ? 'join' : 'create')
     setPortal('team')
-    notify('Welcome to Menki Academy', `Registered as ${newUser.ign}.`)
+    notify('Welcome to Menki Academy', `Registered as ${user.ign}.`)
     return ''
   }
 
-  function handleLogin(formData) {
-    const email = String(formData.email).trim().toLowerCase()
-    const password = String(formData.password)
-    const user = users.find(
-      (savedUser) =>
-        savedUser.email.toLowerCase() === email && savedUser.password === password,
-    )
-
-    if (!user) {
-      return 'Invalid email or password.'
-    }
-
+  async function handleLogin(formData) {
+    let response
     try {
-      saveSessionEmail(user.email)
+      response = await loginPlayer({
+        phone_number: String(formData.phone_number).trim(),
+        password: String(formData.password),
+      })
+      saveAuthToken(response.token)
     } catch (error) {
-      return `Could not start your session: ${getErrorMessage(error)}`
+      return getErrorMessage(error)
     }
 
-    setSessionEmail(user.email)
+    const user = mapPlayerProfile(response.user)
+    setCurrentUser(user)
     setPortal(inviteTeamId ? 'team' : null)
     if (inviteTeamId) {
       setTeamTab('join')
@@ -164,13 +190,13 @@ function App() {
 
   function handleLogout() {
     try {
-      saveSessionEmail(null)
+      clearAuthToken()
     } catch (error) {
       notify('Logout Failed', getErrorMessage(error))
       return
     }
 
-    setSessionEmail(null)
+    setCurrentUser(null)
     setPortal(null)
     notify('Logged Out', 'You have signed out of your profile.')
   }
@@ -188,10 +214,10 @@ function App() {
     const newTeam = {
       id: teamId,
       name: teamName,
-      ownerEmail: currentUser.email,
+      ownerUserId: String(currentUser.id),
       members: [
         {
-          email: currentUser.email,
+          userId: String(currentUser.id),
           name: currentUser.ign || currentUser.name,
           isOwner: true,
         },
@@ -222,7 +248,7 @@ function App() {
 
     const targetTeam = teams[teamIndex]
     const isMember = targetTeam.members.some(
-      (member) => member.email.toLowerCase() === currentUser.email.toLowerCase(),
+      (member) => member.userId === String(currentUser.id),
     )
     if (isMember) {
       return 'You are already a member of this team.'
@@ -235,7 +261,7 @@ function App() {
             members: [
               ...savedTeam.members,
               {
-                email: currentUser.email,
+                userId: String(currentUser.id),
                 name: currentUser.ign || currentUser.name,
                 isOwner: false,
               },
@@ -266,15 +292,15 @@ function App() {
       }
 
       const members = team.members.filter(
-        (member) => member.email.toLowerCase() !== currentUser.email.toLowerCase(),
+        (member) => member.userId !== String(currentUser.id),
       )
       if (members.length === 0) {
         return []
       }
 
-      if (team.ownerEmail.toLowerCase() === currentUser.email.toLowerCase()) {
+      if (team.ownerUserId === String(currentUser.id)) {
         members[0] = { ...members[0], isOwner: true }
-        return [{ ...team, ownerEmail: members[0].email, members }]
+        return [{ ...team, ownerUserId: members[0].userId, members }]
       }
 
       return [{ ...team, members }]
@@ -374,6 +400,7 @@ function App() {
           onCopy={handleCopyTeamId}
         />
       )}
+      {authLoading && <div className="session-loading" role="status">Verifying session…</div>}
       <ToastNotification toast={toast} />
     </>
   )

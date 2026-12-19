@@ -5,6 +5,12 @@ player/team portal.
 
 ## Development
 
+Set the API origin in `.env.local` (without a trailing slash):
+
+```env
+VITE_API_URL=https://your-ecs-express-url
+```
+
 ```sh
 npm install
 npm run dev
@@ -19,7 +25,11 @@ npm run build
 
 ## Player portal
 
-The current login, registration, and team features are a browser-only prototype backed by
-`localStorage`. Do not use it to collect real passwords or personal information. Replace
-the local demo storage with a secure backend authentication and database service before
-production use.
+Registration, login, and session restoration use `POST /api/auth/register`,
+`POST /api/auth/login`, and `GET /api/auth/me`. The returned JWT is stored in browser
+`localStorage` and sent as a bearer token when fetching the signed-in profile. Configure
+the frontend API origin with `VITE_API_URL`.
+
+The team creation and joining features remain browser-local because the supplied API
+contract does not include team endpoints. Previous demo accounts stored in the browser
+are not migrated; players must register with the API.
