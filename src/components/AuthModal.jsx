@@ -4,10 +4,12 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
   const [activeTab, setActiveTab] = useState(initialTab)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
 
   function switchTab(tab) {
     setActiveTab(tab)
     setError('')
+    setShowPassword(false)
   }
 
   async function handleSubmit(event, submit, switchToLogin = false) {
@@ -74,11 +76,55 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
           <form className="portal-form" onSubmit={(event) => handleSubmit(event, onLogin)}>
             <label>
               Phone Number
-              <input autoComplete="tel" name="phone_number" placeholder="9876543210" required type="tel" />
+              <input
+                autoComplete="tel"
+                inputMode="numeric"
+                maxLength="10"
+                name="phone_number"
+                pattern="[6-9][0-9]{9}"
+                placeholder="9876543210"
+                required
+                title="Enter a 10-digit mobile number starting with 6 to 9"
+                type="tel"
+              />
             </label>
             <label>
               Password
-              <input autoComplete="current-password" name="password" placeholder="Your password" required type="password" />
+              <span className="password-input-wrap">
+                <input
+                  autoComplete="current-password"
+                  name="password"
+                  placeholder="Your password"
+                  required
+                  type={showPassword ? 'text' : 'password'}
+                />
+                <button
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="password-visibility-toggle"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  type="button"
+                >
+                  <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                    <path
+                      d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.8"
+                    />
+                    <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+                    {showPassword && (
+                      <path
+                        d="m4 4 16 16"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeWidth="1.8"
+                      />
+                    )}
+                  </svg>
+                </button>
+              </span>
             </label>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button button-primary gaming-font" disabled={isSubmitting} type="submit">
@@ -94,7 +140,17 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
               </label>
               <label>
                 Phone Number
-                <input autoComplete="tel" name="phone_number" placeholder="9876543210" required type="tel" />
+                <input
+                  autoComplete="tel"
+                  inputMode="numeric"
+                  maxLength="10"
+                  name="phone_number"
+                  pattern="[6-9][0-9]{9}"
+                  placeholder="9876543210"
+                  required
+                  title="Enter a 10-digit mobile number starting with 6 to 9"
+                  type="tel"
+                />
               </label>
             </div>
             <label>
