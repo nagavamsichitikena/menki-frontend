@@ -19,51 +19,6 @@ export const heroStats = [
   ['LIVE', 'Match Reviews', 'white'],
 ]
 
-export const tournaments = [
-  {
-    label: 'Daily Practice',
-    schedule: '8:00 PM IST',
-    title: 'Academy T3 Custom Scrims',
-    description:
-      '3-match classic rotation (Erangel, Miramar, Sanhok). Built for developing squads to practice zone shifts and late-game comms.',
-    details: [
-      ['Slots', '20 Squads', 'white'],
-      ['Entry', 'Free (Registered)', 'cyan'],
-      ['Feedback', 'VOD Review', 'amber'],
-    ],
-    action: 'Register Squad »',
-    color: 'amber',
-  },
-  {
-    label: 'Weekend Cup',
-    schedule: 'Sat & Sun',
-    title: 'Menki Rising Stars Cup',
-    description:
-      'Competitive knockout series featuring point-table tracking, live casting on YouTube, and recognition for top fraggers.',
-    details: [
-      ['Format', '4-Match Finals', 'white'],
-      ['Maps', 'Erangel / Miramar', 'cyan'],
-      ['Perks', 'T1 Scrim Invite', 'amber'],
-    ],
-    action: 'Lock Your Slot »',
-    color: 'crimson',
-  },
-  {
-    label: 'Skill Lab',
-    schedule: 'Every Friday',
-    title: 'TDM & Aim Mastery Arena',
-    description:
-      '4v4 close-range warehouse battles and sniper reflex lobbies designed to sharpen gunfights under pressure.',
-    details: [
-      ['Mode', '4v4 / 1v1 Bracket', 'white'],
-      ['Focus', 'Close-Range Aim', 'cyan'],
-      ['Entry', 'Academy Members', 'amber'],
-    ],
-    action: 'Join Arena »',
-    color: 'cyan',
-  },
-]
-
 export const clips = [
   {
     id: '6Y_WaGwBmfk',

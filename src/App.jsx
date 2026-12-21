@@ -9,6 +9,8 @@ import Header from './components/Header'
 import Hero from './components/Hero'
 import SocialSection from './components/SocialSection'
 import TeamModal from './components/TeamModal'
+import TournamentAdminPage from './components/TournamentAdminPage'
+import TournamentRegistrationPage from './components/TournamentRegistrationPage'
 import ToastNotification from './components/ToastNotification'
 import TournamentSection from './components/TournamentSection'
 import {
@@ -16,9 +18,11 @@ import {
   createTeam,
   getCurrentPlayer,
   getMyTeam,
+  getTournaments,
   handleExpiredSession,
   joinTeam,
   loginPlayer,
+  registerTeamForTournament,
   registerPlayer,
 } from './services/authApi'
 import { clearAuthToken, readAuthToken, saveAuthToken } from './services/authStorage'
@@ -53,6 +57,10 @@ function App() {
   })
   const [currentUser, setCurrentUser] = useState(null)
   const [currentTeam, setCurrentTeam] = useState(null)
+  const [tournaments, setTournaments] = useState([])
+  const [tournamentsLoading, setTournamentsLoading] = useState(true)
+  const [tournamentError, setTournamentError] = useState('')
+  const [selectedTournament, setSelectedTournament] = useState(null)
   const [teamLoading, setTeamLoading] = useState(false)
   const [authLoading, setAuthLoading] = useState(Boolean(initialData.token))
   const [booting, setBooting] = useState(true)
@@ -72,6 +80,51 @@ function App() {
   const completeBoot = useCallback(() => setBooting(false), [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  const loadTournaments = useCallback(async () => {
+    try {
+      const response = await getTournaments()
+      setTournaments(response.tournaments)
+      setSelectedTournament((selected) => selected
+        ? response.tournaments.find((tournament) => tournament.id === selected.id) || selected
+        : selected)
+      setTournamentError('')
+    } catch (error) {
+      setTournamentError(getErrorMessage(error))
+      notify('Tournaments Could Not Load', getErrorMessage(error))
+    } finally {
+      setTournamentsLoading(false)
+    }
+  }, [notify])
+
+  useEffect(() => {
+    let active = true
+    getTournaments()
+      .then((response) => {
+        if (active) {
+          setTournaments(response.tournaments)
+          setSelectedTournament((selected) => selected
+            ? response.tournaments.find((tournament) => tournament.id === selected.id) || selected
+            : selected)
+          setTournamentError('')
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setTournamentError(getErrorMessage(error))
+          notify('Tournaments Could Not Load', getErrorMessage(error))
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setTournamentsLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [notify])
 
   const loadMyTeam = useCallback(async () => {
     setTeamLoading(true)
@@ -173,6 +226,7 @@ function App() {
   async function handleRegister(formData) {
     const payload = {
       full_name: String(formData.full_name).trim(),
+      email: String(formData.email).trim().toLowerCase(),
       phone_number: String(formData.phone_number).trim(),
       bgmi_ign: String(formData.bgmi_ign).trim(),
       bgmi_uid: String(formData.bgmi_uid).trim(),
@@ -206,7 +260,7 @@ function App() {
 
     const user = mapPlayerProfile(response.user)
     setCurrentUser(user)
-    setPortal(inviteTeamId ? 'team' : null)
+    setPortal(inviteTeamId ? 'team' : selectedTournament ? 'tournament' : null)
     if (inviteTeamId) {
       setTeamTab('join')
     }
@@ -259,6 +313,27 @@ function App() {
     notify('Joined Squad', 'You joined the team successfully.')
     await loadMyTeam()
     return ''
+  }
+
+  async function handleTournamentRegistration(contact) {
+    if (!selectedTournament) {
+      return 'Select a tournament before registering.'
+    }
+
+    try {
+      await registerTeamForTournament(selectedTournament.id, contact)
+      setTournamentsLoading(true)
+      await loadTournaments()
+      return ''
+    } catch (error) {
+      if (handleExpiredSession(error)) {
+        setCurrentUser(null)
+        setCurrentTeam(null)
+        setAuthTab('login')
+        setPortal('auth')
+      }
+      return getErrorMessage(error)
+    }
   }
 
   async function handleShareTeam() {
@@ -314,7 +389,19 @@ function App() {
       <Header user={currentUser} onLogin={openLogin} onOpenTeam={openTeamPortal} />
       <main>
         <Hero onRegister={openRegistrationOrTeam} />
-        <TournamentSection onOpenTeam={openRegistrationOrTeam} />
+        <TournamentSection
+          isAdmin={currentUser?.role === 'admin'}
+          onOpenAdmin={() => setPortal('tournamentAdmin')}
+          onOpenTeam={openRegistrationOrTeam}
+          onRegisterTournament={(tournament) => {
+            setSelectedTournament(tournament)
+            setPortal('tournament')
+          }}
+          showTeamSetupButton={!currentTeam && !teamLoading && !authLoading}
+          tournaments={tournaments}
+          tournamentsLoading={tournamentsLoading}
+          tournamentError={tournamentError}
+        />
         <AcademySection />
         <ClipsSection />
         <SocialSection />
@@ -336,12 +423,36 @@ function App() {
           teamLoading={teamLoading}
           initialTab={teamTab}
           inviteId={inviteTeamId}
-          onClose={() => setPortal(null)}
+          onClose={() => setPortal(selectedTournament ? 'tournament' : null)}
           onLogout={handleLogout}
           onCreate={handleCreateTeam}
           onJoin={handleJoinTeam}
           onShare={handleShareTeam}
           onCopy={handleCopyTeamId}
+        />
+      )}
+      {portal === 'tournament' && selectedTournament && (
+        <TournamentRegistrationPage
+          tournament={selectedTournament}
+          user={currentUser}
+          team={currentTeam}
+          teamLoading={teamLoading || authLoading}
+          onClose={() => {
+            setPortal(null)
+            setSelectedTournament(null)
+          }}
+          onLogin={openLogin}
+          onOpenTeam={() => (currentUser ? setPortal('team') : openLogin())}
+          onRegister={handleTournamentRegistration}
+        />
+      )}
+      {portal === 'tournamentAdmin' && currentUser?.role === 'admin' && (
+        <TournamentAdminPage
+          onClose={() => {
+            setPortal(null)
+            setTournamentsLoading(true)
+            loadTournaments()
+          }}
         />
       )}
       {authLoading && <div className="session-loading" role="status">Verifying session…</div>}

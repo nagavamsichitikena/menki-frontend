@@ -154,6 +154,17 @@ function AuthModal({ initialTab, onClose, onLogin, onRegister }) {
               </label>
             </div>
             <label>
+              Email Address
+              <input
+                autoComplete="email"
+                maxLength="254"
+                name="email"
+                placeholder="you@example.com"
+                required
+                type="email"
+              />
+            </label>
+            <label>
               Password
               <input autoComplete="new-password" minLength="6" name="password" placeholder="Create password" required type="password" />
             </label>
